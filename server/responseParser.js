@@ -1,4 +1,24 @@
 class ResponseParser {
+    /**
+     * Fast path for structured output — JSON is already schema-valid from Ollama,
+     * just needs game-context validation (e.g. don't fold when check is free).
+     */
+    static parseStructured(rawText, gameContext) {
+        try {
+            const parsed = typeof rawText === 'string' ? JSON.parse(rawText.trim()) : rawText;
+            const validated = this.validateAction(parsed, gameContext);
+            if (validated) {
+                return {
+                    action: validated.action,
+                    amount: validated.amount || 0,
+                    thought: parsed.thought || '',
+                    chat: parsed.chat || ''
+                };
+            }
+        } catch { /* fall through to full parse */ }
+        return this.parse(rawText, gameContext);
+    }
+
     static parse(rawText, gameContext) {
         // Step 1: Extract <think> block if present
         const { thinkContent, remainder } = this.extractThinkBlock(rawText);

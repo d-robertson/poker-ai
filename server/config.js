@@ -100,6 +100,18 @@ const EMOTION_CHAT_BANKS = {
     'eliminated': ["Booooo.", "I'll be back.", "Ghost noises... woooo...", "Spectating is boring.", "Don't mind me, just haunting the table."]
 };
 
+// JSON schema for Ollama structured output — constrains model to valid poker actions
+const POKER_ACTION_SCHEMA = {
+    type: 'object',
+    properties: {
+        action: { type: 'string', enum: ['fold', 'call', 'check', 'raise'] },
+        amount: { type: 'integer' },
+        thought: { type: 'string' },
+        chat: { type: 'string' }
+    },
+    required: ['action', 'thought', 'chat']
+};
+
 module.exports = {
     port: parseInt(process.env.PORT) || 3000,
     ollamaHost: process.env.OLLAMA_HOST || 'http://127.0.0.1:11434',
@@ -132,5 +144,6 @@ module.exports = {
     AI_TARGETED,
     AI_RESPONSES,
     AI_EMOTES,
-    EMOTION_CHAT_BANKS
+    EMOTION_CHAT_BANKS,
+    POKER_ACTION_SCHEMA
 };

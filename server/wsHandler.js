@@ -132,9 +132,9 @@ async function processAITurn(ws, game, modelManager, ollama, playerId) {
             timeout: config.inferenceTimeoutMs
         };
 
-        // Non-thinking models use JSON mode for more reliable output
+        // Non-thinking models use structured output for guaranteed valid actions
         if (!isThinking) {
-            streamOptions.format = 'json';
+            streamOptions.format = config.POKER_ACTION_SCHEMA;
         }
 
         const stream = ollama.generateStream(modelTag, userPrompt, systemPrompt, streamOptions);
@@ -169,21 +169,24 @@ async function processAITurn(ws, game, modelManager, ollama, playerId) {
             playerBet: gameState.playerBet
         };
 
-        result = ResponseParser.parse(fullResponse, gameContext);
+        // Non-thinking models used structured output, so JSON is pre-validated
+        result = isThinking
+            ? ResponseParser.parse(fullResponse, gameContext)
+            : ResponseParser.parseStructured(fullResponse, gameContext);
 
         if (!result) {
             console.log(`[AI] ${profile.name} parse failed. Raw: ${fullResponse.substring(0, 200)}`);
 
-            // Retry once with stricter prompt
+            // Retry once with structured output schema to force valid JSON
             if (config.maxParseRetries > 0) {
                 const retryPrompt = userPrompt + '\n\nIMPORTANT: You MUST respond with valid JSON. Example: {"action":"call","thought":"...","chat":""}';
                 const retryResponse = await ollama.generate(modelTag, retryPrompt, systemPrompt, {
                     temperature: 0.3,
                     num_predict: 256,
-                    format: 'json',
+                    format: config.POKER_ACTION_SCHEMA,
                     timeout: config.inferenceTimeoutMs
                 });
-                result = ResponseParser.parse(retryResponse, gameContext);
+                result = ResponseParser.parseStructured(retryResponse, gameContext);
             }
 
             if (!result) {
