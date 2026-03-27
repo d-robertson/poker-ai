@@ -1,0 +1,177 @@
+body {
+    background-color: #0f172a;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    overflow-x: hidden;
+}
+
+/* Poker Table Setup */
+.poker-table-container {
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 2 / 1;
+    min-height: 400px;
+    margin: 20px auto;
+    position: relative;
+}
+
+.poker-table {
+    background: radial-gradient(ellipse at center, #2e7d32 0%, #1b5e20 100%);
+    border: clamp(8px, 1.5vw, 14px) solid #3e2723;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8) inset, 0 10px 20px rgba(0,0,0,0.5);
+    border-radius: 9999px;
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+/* Card Styling */
+.playing-card {
+    width: clamp(35px, 5vw, 45px);
+    height: clamp(50px, 7vw, 65px);
+    background: white;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    font-size: clamp(1rem, 1.5vw, 1.2rem);
+    box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+    margin: 0 2px;
+    position: relative;
+    background-size: cover;
+}
+.playing-card.red { color: #d32f2f; }
+.playing-card.black { color: #212121; }
+.playing-card.facedown {
+    background: repeating-linear-gradient(45deg, #b71c1c, #b71c1c 5px, #d32f2f 5px, #d32f2f 10px);
+    color: transparent;
+}
+
+/* Player Positioning */
+.player-seat {
+    position: absolute;
+    width: clamp(100px, 15vw, 140px);
+    text-align: center;
+    transform: translate(-50%, -50%);
+    transition: all 0.3s;
+    z-index: 10;
+}
+
+.player-seat.active .avatar-ring {
+    box-shadow: 0 0 15px 4px #4fc3f7;
+    border-color: #4fc3f7;
+    animation: pulse 1.5s infinite;
+}
+
+.player-seat.folded { opacity: 0.5; }
+
+@keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(79, 195, 247, 0.7); }
+    70% { box-shadow: 0 0 0 10px rgba(79, 195, 247, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(79, 195, 247, 0); }
+}
+
+.community-cards {
+    position: absolute;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    gap: 5px;
+    background: rgba(0,0,0,0.3);
+    padding: 8px;
+    border-radius: 10px;
+}
+
+.pot-display {
+    position: absolute;
+    top: 25%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.6);
+    padding: 5px 15px;
+    border-radius: 20px;
+    font-weight: bold;
+    color: #ffd700;
+    border: 1px solid #ffd700;
+    z-index: 12;
+    white-space: nowrap;
+}
+
+.dealer-button {
+    width: 25px;
+    height: 25px;
+    background: white;
+    color: black;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: bold;
+    border: 2px solid #ccc;
+    position: absolute;
+    box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+    z-index: 15;
+    transition: all 0.5s ease;
+}
+
+/* Sliders */
+input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    background: transparent;
+}
+input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    background: #3b82f6;
+    cursor: pointer;
+    margin-top: -6px;
+}
+input[type=range]::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 4px;
+    cursor: pointer;
+    background: #475569;
+    border-radius: 2px;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+    display: none;
+}
+.scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Thinking overlay */
+#thinking-panel {
+    transition: opacity 0.3s ease;
+}
+
+#thinking-panel.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#thinking-content {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+.thinking-cursor::after {
+    content: '|';
+    animation: blink 0.8s infinite;
+}

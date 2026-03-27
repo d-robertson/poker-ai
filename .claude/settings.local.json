@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(npm init:*)",
+      "Bash(find /c/Users/Derek/code/poker-ai -type f -not -path \"*/node_modules/*\" -exec wc -l {} +)"
+    ]
+  }
+}

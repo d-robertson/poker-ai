@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Texas Hold'em Showdown</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        
+        /* Poker Table Setup - Made Responsive to fix Preview */
+        .poker-table-container {
+            width: 100%;
+            max-width: 900px;
+            aspect-ratio: 2 / 1;
+            min-height: 400px;
+            margin: 20px auto;
+            position: relative;
+        }
+
+        .poker-table {
+            background: radial-gradient(ellipse at center, #2e7d32 0%, #1b5e20 100%);
+            border: clamp(8px, 1.5vw, 14px) solid #3e2723;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8) inset, 0 10px 20px rgba(0,0,0,0.5);
+            border-radius: 9999px; /* Pill shape */
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        /* Card Styling */
+        .playing-card {
+            width: clamp(35px, 5vw, 45px);
+            height: clamp(50px, 7vw, 65px);
+            background: white;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: clamp(1rem, 1.5vw, 1.2rem);
+            box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+            margin: 0 2px;
+            position: relative;
+            background-size: cover;
+        }
+        .playing-card.red { color: #d32f2f; }
+        .playing-card.black { color: #212121; }
+        .playing-card.facedown {
+            background: repeating-linear-gradient(45deg, #b71c1c, #b71c1c 5px, #d32f2f 5px, #d32f2f 10px);
+            color: transparent;
+        }
+
+        /* Player Positioning */
+        .player-seat {
+            position: absolute;
+            width: clamp(100px, 15vw, 140px);
+            text-align: center;
+            transform: translate(-50%, -50%);
+            transition: all 0.3s;
+            z-index: 10;
+        }
+        
+        .player-seat.active .avatar-ring {
+            box-shadow: 0 0 15px 4px #4fc3f7;
+            border-color: #4fc3f7;
+            animation: pulse 1.5s infinite;
+        }
+        
+        .player-seat.folded { opacity: 0.5; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(79, 195, 247, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(79, 195, 247, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(79, 195, 247, 0); }
+        }
+
+        .community-cards {
+            position: absolute;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            gap: 5px;
+            background: rgba(0,0,0,0.3);
+            padding: 8px;
+            border-radius: 10px;
+        }
+        
+        .pot-display {
+            position: absolute;
+            top: 25%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.6);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            color: #ffd700;
+            border: 1px solid #ffd700;
+            z-index: 12;
+            white-space: nowrap;
+        }
+
+        .dealer-button {
+            width: 25px;
+            height: 25px;
+            background: white;
+            color: black;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: bold;
+            border: 2px solid #ccc;
+            position: absolute;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            z-index: 15;
+            transition: all 0.5s ease;
+        }
+
+        /* Sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #475569;
+            border-radius: 2px;
+        }
+
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <header class="bg-slate-900 border-b border-slate-800 p-2 lg:p-4 text-center shrink-0">
+        <h1 class="text-xl lg:text-2xl font-bold text-blue-400"><i class="fa-solid fa-microchip mr-2"></i> LLM Texas Hold'em Showdown</h1>
+        <p class="text-[10px] lg:text-xs text-slate-400">8 AI Models vs. 1 Human (You)</p>
+    </header>
+
+    <main class="flex-grow relative flex items-center justify-center p-2 lg:p-4 overflow-hidden">
+        <div class="poker-table-container">
+            <div class="poker-table" id="table">
+                <div class="pot-display shadow-lg text-sm lg:text-base">
+                    <i class="fa-solid fa-coins mr-1"></i> Pot: $<span id="pot-amount">0</span>
+                </div>
+                
+                <div class="community-cards" id="community-cards"></div>
+                <div id="dealer-btn" class="dealer-button hidden">D</div>
+                <div id="players-container"></div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-900 border-t border-slate-800 flex flex-col md:flex-row h-[35vh] md:h-56 z-20 shrink-0">
+        
+        <div class="w-full md:w-1/4 border-r border-slate-800 p-2 flex flex-col h-1/3 md:h-full">
+            <h3 class="text-xs lg:text-sm font-semibold text-slate-400 uppercase mb-1">Activity Log</h3>
+            <div id="action-log" class="text-[10px] lg:text-xs font-mono p-1 rounded flex-grow overflow-y-auto scrollbar-hide"></div>
+        </div>
+
+        <!-- Interactive Chat Box -->
+        <div class="w-full md:w-1/3 border-r border-slate-800 p-2 flex flex-col bg-slate-800/50 h-1/3 md:h-full">
+            <h3 class="text-xs lg:text-sm font-semibold text-slate-400 uppercase mb-1 flex justify-between">
+                <span>Table Chat</span>
+                <span class="text-[9px] text-slate-500 font-normal normal-case">Click a name to @reply</span>
+            </h3>
+            <div id="chat-log" class="flex-grow overflow-y-auto scrollbar-hide text-[10px] lg:text-[11px] p-2 mb-2 space-y-1 bg-slate-900 rounded border border-slate-700"></div>
+            <div class="flex gap-1 mt-auto shrink-0">
+                <input type="text" id="chat-input" class="flex-grow bg-slate-700 text-white text-xs px-2 py-1 rounded focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Use @Name to talk...">
+                <button id="btn-chat-send" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-3 py-1 rounded font-bold transition-colors">Send</button>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="w-full md:w-5/12 p-3 lg:p-4 flex flex-col justify-between h-1/3 md:h-full">
+            <div class="flex justify-between items-center mb-1 lg:mb-2">
+                <div class="text-base lg:text-lg font-bold text-white">You <span class="text-xs font-normal text-slate-400">(Human)</span></div>
+                <div class="text-lg lg:text-xl font-bold text-yellow-400">$<span id="human-chips">1000</span></div>
+            </div>
+
+            <div id="human-status" class="text-center text-xs lg:text-sm mb-1 h-4 text-blue-300">
+                Waiting for game to start...
+            </div>
+
+            <div id="controls-panel" class="opacity-50 pointer-events-none transition-opacity">
+                <div class="flex items-center gap-2 lg:gap-4 mb-2 lg:mb-3">
+                    <span class="text-xs lg:text-sm font-bold text-slate-300 w-12 lg:w-16">Raise:</span>
+                    <input type="range" id="raise-slider" min="0" max="1000" value="0" class="flex-grow">
+                    <span class="text-xs lg:text-sm font-bold text-yellow-400 w-12 lg:w-16 text-right">$<span id="raise-value">0</span></span>
+                </div>
+
+                <div class="flex gap-1 lg:gap-2 justify-center">
+                    <button id="btn-fold" class="bg-red-900 hover:bg-red-700 text-white font-bold py-1.5 lg:py-2 px-2 lg:px-4 rounded w-1/4 shadow border border-red-600 text-xs lg:text-sm">Fold</button>
+                    <button id="btn-call" class="bg-blue-900 hover:bg-blue-700 text-white font-bold py-1.5 lg:py-2 px-2 lg:px-4 rounded w-1/4 shadow border border-blue-600 text-xs lg:text-sm">Call / Check</button>
+                    <button id="btn-raise" class="bg-green-900 hover:bg-green-700 text-white font-bold py-1.5 lg:py-2 px-2 lg:px-4 rounded w-1/4 shadow border border-green-600 text-xs lg:text-sm">Raise</button>
+                </div>
+            </div>
+            
+            <div class="flex justify-center mt-1 lg:mt-2">
+                 <button id="btn-start" class="bg-yellow-600 hover:bg-yellow-500 text-black font-bold py-1.5 lg:py-2 px-6 rounded-full shadow-lg text-sm transition-transform active:scale-95">Start Hand</button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ==============================================================================================
+         * FUTURE IMPLEMENTATION GUIDE: TRUE LLM INFERENCE INTEGRATION (GPU ACCELERATION)
+         * ==============================================================================================
+         * When transitioning this web prototype to a native Game Engine (Godot, Unity, Unreal) with 
+         * actual LLMs running on the user's GPU, you will need to replace the heuristic `executeAILogic` 
+         * and `triggerAIChat` functions with asynchronous API calls to a local inference server.
+         * * ARCHITECTURE:
+         * 1. Local Backend: Bundle the game with a local inference engine like `llama.cpp` or `Ollama`.
+         * The game engine communicates with this local server via HTTP REST APIs.
+         * * VRAM OPTIMIZATION (CRITICAL):
+         * - Running eight distinct models (360M up to 8B) simultaneously will require 15GB+ of VRAM.
+         * - SOLUTION A (Recommended): Load ONE high-quality base model (e.g., Qwen3 8B) into memory, 
+         * and use distinct *System Prompts* (e.g., "Act like a chaotic 360M model", "Act like a GTO shark") 
+         * to simulate the different opponents without duplicating memory footprint.
+         * - SOLUTION B: Dynamically load/unload smaller models into memory only when it's their turn. 
+         * This saves VRAM but increases turn latency.
+         * * PROMPT ENGINEERING (STATE TO TEXT):
+         * Every time it's an AI's turn, construct a prompt detailing the exact Game State:
+         * ```
+         * System: You are {Profile_Name}, playing Texas Hold'em. You have a {Style} playstyle.
+         * State: Pot is $120. Board: [Jh, 10c, 2d]. Your hole cards: [Ah, Kd].
+         * Action: The bet to you is $40. Your chips: $800.
+         * Chat History: Human says "You're bluffing!"
+         * ```
+         * * STRUCTURED OUTPUT (GRAMMARS):
+         * - LLMs will naturally hallucinate or ramble. You MUST use strict JSON mode or `llama.cpp` 
+         * Grammars to force the model to output a parsable JSON object:
+         * {
+         * "thought_process": "I have an open-ended straight draw and overcards...",
+         * "action": "raise", 
+         * "amount": 120,
+         * "chat_reply": "I'm not bluffing this time!" 
+         * }
+         * * REPLACING SIMULATION:
+         * - Remove `evaluateHandHeuristic`. The LLM must calculate its own equity based on the prompt.
+         * - Replace `setTimeout` delays with actual `await fetch('http://localhost:11434/api/generate')`.
+         * - Parse the returned JSON to call `executeAction(p, action, raiseAmt)` and `processChatMessage(p, chat_reply)`.
+         * ==============================================================================================
+         */
+
+        /**
+         * POKER GAME ENGINE & AI CHAT SIMULATION
+         */
+
+        const SUITS = ['hearts', 'diamonds', 'clubs', 'spades'];
+        const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
+        
+        const AI_PROFILES = [
+            { id: 1, name: "SmolLM2 360M", desc: "~250MB | No Think", skill: 0.1, style: "chaotic", thinking: false, color: "border-gray-500 bg-gray-800" },
+            { id: 2, name: "Qwen2.5 0.5B", desc: "~320MB | No Think", skill: 0.2, style: "passive", thinking: false, color: "border-red-500 bg-red-900" },
+            { id: 3, name: "Qwen3 0.6B", desc: "~400MB | Think", skill: 0.35, style: "weak-tight", thinking: true, color: "border-orange-500 bg-orange-900" },
+            { id: 4, name: "Qwen2.5 1.5B", desc: "~1GB | No Think", skill: 0.45, style: "abc", thinking: false, color: "border-yellow-500 bg-yellow-900" },
+            { id: 5, name: "DeepSeek-R1 1.5B",desc: "~1GB | Think", skill: 0.6, style: "aggressive", thinking: true, color: "border-teal-500 bg-teal-900" },
+            { id: 6, name: "Qwen3 1.7B", desc: "~1GB | Think", skill: 0.7, style: "tight-aggressive", thinking: true, color: "border-blue-500 bg-blue-900" },
+            { id: 7, name: "Qwen3 4B", desc: "~2.5GB | Think", skill: 0.85, style: "balanced", thinking: true, color: "border-indigo-500 bg-indigo-900" },
+            { id: 8, name: "Qwen3 8B", desc: "~4.5GB | Think", skill: 0.95, style: "shark", thinking: true, color: "border-purple-500 bg-purple-900" }
+        ];
+
+        let deck = [];
+        let players = [];
+        let communityCards = [];
+        let pot = 0;
+        let currentBet = 0;
+        let minimumRaise = 20;
+        let smallBlind = 10;
+        let bigBlind = 20;
+        let dealerIndex = 0;
+        let currentPlayerIndex = 0;
+        let state = 'INIT'; 
+        let actionResolving = false;
+
+        const logEl = document.getElementById('action-log');
+        const potEl = document.getElementById('pot-amount');
+        const commCardsEl = document.getElementById('community-cards');
+        const playersContainer = document.getElementById('players-container');
+        const controlsPanel = document.getElementById('controls-panel');
+        const raiseSlider = document.getElementById('raise-slider');
+        const raiseValue = document.getElementById('raise-value');
+        const btnCall = document.getElementById('btn-call');
+        const btnStart = document.getElementById('btn-start');
+        const btnFold = document.getElementById('btn-fold');
+        const btnRaise = document.getElementById('btn-raise');
+        const chatLogEl = document.getElementById('chat-log');
+        const chatInput = document.getElementById('chat-input');
+        const btnChatSend = document.getElementById('btn-chat-send');
+        
+        class Card {
+            constructor(rank, suit) {
+                this.rank = rank;
+                this.suit = suit;
+                this.value = RANKS.indexOf(rank) + 2;
+            }
+            getHtml(faceUp = true) {
+                if (!faceUp) return `<div class="playing-card facedown"></div>`;
+                const isRed = this.suit === 'hearts' || this.suit === 'diamonds';
+                const suitIcon = { 'hearts': '&hearts;', 'diamonds': '&diams;', 'clubs': '&clubs;', 'spades': '&spades;' }[this.suit];
+                return `<div class="playing-card ${isRed ? 'red' : 'black'}">
+                            <span style="position:absolute; top:2px; left:4px; font-size:10px">${this.rank}</span>
+                            <div class="text-2xl">${suitIcon}</div>
+                            <span style="position:absolute; bottom:2px; right:4px; font-size:10px; transform:rotate(180deg)">${this.rank}</span>
+                        </div>`;
+            }
+        }
+
+        class Player {
+            constructor(id, name, isHuman, chips, profile = null) {
+                this.id = id;
+                this.name = name;
+                this.isHuman = isHuman;
+                this.chips = chips;
+                this.profile = profile;
+                this.cards = [];
+                this.currentBet = 0;
+                this.investedThisHand = 0; 
+                this.folded = false;
+                this.allIn = false;
+                this.actedThisRound = false;
+                this.lastAction = '';
+                this.emotion = 'neutral';
+            }
+        }
+
+        function createDeck() {
+            let newDeck = [];
+            for (let suit of SUITS) for (let rank of RANKS) newDeck.push(new Card(rank, suit));
+            for (let i = newDeck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newDeck[i], newDeck[j]] = [newDeck[j], newDeck[i]];
+            }
+            return newDeck;
+        }
+
+        function logEvent(msg, type = 'system') {
+            const div = document.createElement('div');
+            let colorClass = "text-sky-300";
+            if(type==='bet') colorClass = "text-yellow-400";
+            if(type==='fold') colorClass = "text-slate-400";
+            if(type==='win') colorClass = "text-green-400 font-bold";
+            if(type==='think') colorClass = "text-purple-400 italic";
+            
+            div.className = `mb-1 ${colorClass}`;
+            div.innerHTML = `<span class="opacity-40">[${new Date().toLocaleTimeString().split(' ')[0]}]</span> ${msg}`;
+            logEl.appendChild(div);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function getNextActivePlayer(startIndex) {
+            let idx = (startIndex + 1) % players.length;
+            let loopCount = 0;
+            while ((players[idx].folded || players[idx].allIn || players[idx].chips === 0) && loopCount < players.length) {
+                idx = (idx + 1) % players.length;
+                loopCount++;
+            }
+            return loopCount < players.length ? idx : -1;
+        }
+
+        function countActivePlayers() {
+            // BUG FIX: All-in players (chips === 0) are still active in the hand until showdown!
+            return players.filter(p => !p.folded).length;
+        }
+
+        function isRoundOver() {
+            let maxBet = 0;
+            players.forEach(p => {
+                if (!p.folded && p.currentBet > maxBet) maxBet = p.currentBet;
+            });
+
+            let activeNotFolded = players.filter(p => !p.folded);
+            let everyoneMatched = activeNotFolded.every(p => p.allIn || p.currentBet === maxBet);
+            
+            let activeCanAct = players.filter(p => !p.folded && !p.allIn);
+            let everyoneActed = activeCanAct.every(p => p.actedThisRound);
+
+            if (everyoneMatched && everyoneActed) return true;
+            if (activeCanAct.length <= 1 && everyoneMatched) return true;
+
+            return false;
+        }
+
+        function initGame() {
+            players = [];
+            players.push(new Player(0, "Human", true, 1000));
+            AI_PROFILES.forEach((prof, idx) => {
+                players.push(new Player(idx + 1, prof.name, false, 1000, prof));
+            });
+
+            renderTableLayout();
+            btnStart.addEventListener('click', startHand);
+            logEvent("Welcome to the LLM Poker Showdown. Game ready.", "system");
+        }
+
+        function renderTableLayout() {
+            playersContainer.innerHTML = '';
+            // Tighter boundaries to fit oval container
+            const w = 40; const h = 35; 
+            
+            players.forEach((p, i) => {
+                const angle = (i * (360 / players.length)) + 90; 
+                const angleRad = (angle * Math.PI) / 180;
+                const left = 50 + (w * Math.cos(angleRad));
+                const top = 50 + (h * Math.sin(angleRad));
+
+                const colorClass = p.isHuman ? 'border-blue-400 bg-slate-800' : p.profile.color;
+                
+                const html = `
+                    <div id="seat-${i}" class="player-seat" style="top: ${top}%; left: ${left}%;">
+                        <div class="flex flex-col items-center relative">
+                            <div class="avatar-ring border-[3px] md:border-4 ${colorClass} rounded-lg p-1.5 md:p-2 text-[10px] md:text-xs w-[100px] md:w-32 shadow-xl bg-opacity-90 backdrop-blur-sm relative">
+                                <div class="font-bold truncate" title="${p.name}">${p.name}</div>
+                                ${!p.isHuman ? `<div class="text-[8px] md:text-[10px] text-gray-300 truncate">${p.profile.desc}</div>` : '<div class="text-[8px] md:text-[10px] text-blue-300">You</div>'}
+                                <div class="text-yellow-400 font-bold mt-0.5 md:mt-1">$<span id="chips-${i}">${p.chips}</span></div>
+                                <div id="action-text-${i}" class="text-white text-[9px] md:text-[10px] h-3 mt-1 italic"></div>
+                                <div id="last-action-${i}" class="text-green-300 text-[9px] md:text-[11px] font-bold h-3 mt-0.5 md:mt-1 truncate w-full">${p.lastAction}</div>
+                            </div>
+                            <div id="emotion-${i}" class="absolute -top-2 -right-2 text-sm md:text-lg bg-slate-800 rounded-full border border-slate-600 shadow-lg w-6 h-6 md:w-8 md:h-8 flex items-center justify-center z-30 transition-transform duration-300 hover:scale-125 cursor-help" title="Neutral">😐</div>
+                            <div id="cards-${i}" class="flex mt-1 h-[50px] md:h-[65px]"></div>
+                            <div id="bet-badge-${i}" class="hidden bg-yellow-600 text-black text-[9px] md:text-xs font-bold px-2 py-0.5 md:py-1 rounded-full mt-1 border border-yellow-300 z-20"></div>
+                        </div>
+                    </div>
+                `;
+                playersContainer.insertAdjacentHTML('beforeend', html);
+            });
+        }
+
+        const EMOTION_MAP = {
+            'neutral': '😐', 'happy': '😄', 'tilted': '🤬', 'bored': '🥱', 'nervous': '😰', 'cocky': '😎', 'eliminated': '👻'
+        };
+
+        function updateUI() {
+            potEl.innerText = pot;
+            document.getElementById('human-chips').innerText = players[0].chips;
+            
+            commCardsEl.innerHTML = '';
+            communityCards.forEach(c => commCardsEl.innerHTML += c.getHtml(true));
+
+            players.forEach((p, i) => {
+                document.getElementById(`chips-${i}`).innerText = p.chips;
+                const seatEl = document.getElementById(`seat-${i}`);
+                const betBadge = document.getElementById(`bet-badge-${i}`);
+                const cardsEl = document.getElementById(`cards-${i}`);
+                const lastActionEl = document.getElementById(`last-action-${i}`);
+                const emotionEl = document.getElementById(`emotion-${i}`);
+                
+                if (lastActionEl) lastActionEl.innerText = p.lastAction;
+                
+                if (emotionEl) {
+                    let currentEmotion = p.chips === 0 ? 'eliminated' : p.emotion;
+                    emotionEl.innerText = EMOTION_MAP[currentEmotion];
+                    emotionEl.title = currentEmotion.charAt(0).toUpperCase() + currentEmotion.slice(1);
+                }
+
+                if (i === currentPlayerIndex && state !== 'SHOWDOWN' && !actionResolving) seatEl.classList.add('active');
+                else seatEl.classList.remove('active');
+
+                if (p.folded) seatEl.classList.add('folded');
+                else seatEl.classList.remove('folded');
+
+                if (p.currentBet > 0) {
+                    betBadge.innerText = `$${p.currentBet}`;
+                    betBadge.classList.remove('hidden');
+                } else {
+                    betBadge.classList.add('hidden');
+                }
+
+                if (p.cards.length > 0) {
+                    if (p.isHuman || state === 'SHOWDOWN') cardsEl.innerHTML = p.cards[0].getHtml(true) + p.cards[1].getHtml(true);
+                    else if (!p.folded) cardsEl.innerHTML = p.cards[0].getHtml(false) + p.cards[1].getHtml(false);
+                    else cardsEl.innerHTML = '';
+                } else {
+                    cardsEl.innerHTML = '';
+                }
+            });
+
+            const dealerBtn = document.getElementById('dealer-btn');
+            dealerBtn.classList.remove('hidden');
+            const dEl = document.getElementById(`seat-${dealerIndex}`);
+            if(dEl) {
+                dealerBtn.style.top = `calc(${dEl.style.top} - 25px)`;
+                dealerBtn.style.left = `calc(${dEl.style.left} - 35px)`;
+            }
+
+            if (currentPlayerIndex === 0 && !players[0].folded && state !== 'SHOWDOWN' && !actionResolving) {
+                controlsPanel.classList.remove('opacity-50', 'pointer-events-none');
+                
+                const amountToCall = currentBet - players[0].currentBet;
+                btnCall.innerText = amountToCall > 0 ? `Call $${amountToCall}` : "Check";
+                
+                const minR = currentBet + minimumRaise;
+                raiseSlider.min = minR;
+                raiseSlider.max = players[0].chips + players[0].currentBet;
+                
+                if (players[0].chips <= amountToCall) {
+                    btnCall.innerText = "All In";
+                    btnRaise.classList.add('hidden');
+                    raiseSlider.parentElement.classList.add('hidden');
+                } else if (players[0].chips + players[0].currentBet < minR) {
+                     btnRaise.innerText = "All In";
+                     btnRaise.classList.remove('hidden');
+                     raiseSlider.parentElement.classList.add('hidden');
+                } else {
+                    btnRaise.classList.remove('hidden');
+                    btnRaise.innerText = "Raise";
+                    raiseSlider.parentElement.classList.remove('hidden');
+                    raiseSlider.value = minR;
+                    raiseValue.innerText = minR;
+                }
+            } else {
+                controlsPanel.classList.add('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function startHand() {
+            const activePlayersCount = players.filter(p=>p.chips > 0).length;
+            if (activePlayersCount < 2) {
+                alert("Game Over! Not enough players with chips.");
+                return;
+            }
+            
+            btnStart.classList.add('hidden');
+            deck = createDeck();
+            communityCards = [];
+            pot = 0;
+            currentBet = bigBlind;
+            minimumRaise = bigBlind; 
+            state = 'PREFLOP';
+            
+            dealerIndex = (dealerIndex + 1) % players.length;
+            while(players[dealerIndex].chips === 0) dealerIndex = (dealerIndex + 1) % players.length;
+
+            players.forEach(p => {
+                p.cards = [];
+                p.currentBet = 0;
+                p.investedThisHand = 0;
+                p.folded = p.chips === 0;
+                p.allIn = false;
+                p.actedThisRound = false; 
+                p.lastAction = '';
+                document.getElementById(`action-text-${p.id}`).innerText = "";
+            });
+
+            logEvent(`--- New Hand Started ---`, 'system');
+
+            let sbIndex, bbIndex;
+            if (activePlayersCount === 2) {
+                sbIndex = dealerIndex;
+                bbIndex = getNextActivePlayer(sbIndex);
+            } else {
+                sbIndex = getNextActivePlayer(dealerIndex);
+                bbIndex = getNextActivePlayer(sbIndex);
+            }
+            
+            processBet(sbIndex, Math.min(smallBlind, players[sbIndex].chips));
+            processBet(bbIndex, Math.min(bigBlind, players[bbIndex].chips));
+            
+            logEvent(`${players[sbIndex].name} posts small blind $${players[sbIndex].currentBet}`, 'bet');
+            logEvent(`${players[bbIndex].name} posts big blind $${players[bbIndex].currentBet}`, 'bet');
+
+            for (let i = 0; i < 2; i++) {
+                players.forEach(p => {
+                    if (!p.folded) p.cards.push(deck.pop());
+                });
+            }
+
+            currentPlayerIndex = getNextActivePlayer(bbIndex); 
+
+            updateUI();
+            processTurn();
+        }
+
+        function processBet(playerIdx, amount) {
+            const p = players[playerIdx];
+            p.chips -= amount;
+            p.currentBet += amount;
+            p.investedThisHand += amount; 
+            pot += amount;
+            if (p.chips === 0) p.allIn = true;
+        }
+
+        function setActionText(playerIdx, text) {
+            document.getElementById(`action-text-${playerIdx}`).innerText = text;
+        }
+
+        function nextPhase() {
+            players.forEach(p => {
+                p.currentBet = 0;
+                p.actedThisRound = false; 
+                p.lastAction = '';
+            });
+            currentBet = 0;
+            minimumRaise = bigBlind; 
+            
+            if (countActivePlayers() <= 1) {
+                handleShowdown();
+                return;
+            }
+
+            if (state === 'PREFLOP') {
+                state = 'FLOP';
+                communityCards.push(deck.pop(), deck.pop(), deck.pop());
+                logEvent("Dealing Flop", "system");
+            } else if (state === 'FLOP') {
+                state = 'TURN';
+                communityCards.push(deck.pop());
+                logEvent("Dealing Turn", "system");
+            } else if (state === 'TURN') {
+                state = 'RIVER';
+                communityCards.push(deck.pop());
+                logEvent("Dealing River", "system");
+            } else if (state === 'RIVER') {
+                handleShowdown();
+                return;
+            }
+
+            currentPlayerIndex = getNextActivePlayer(dealerIndex);
+            
+            let notAllIn = players.filter(p => !p.folded && !p.allIn).length;
+            
+            // Auto-deal remaining cards if everyone is all-in
+            if (notAllIn <= 1 && countActivePlayers() > 1) {
+                actionResolving = true; // Lock UI during auto-deal
+                updateUI(); // Visually update the newly dealt cards immediately
+                setTimeout(nextPhase, 1000); 
+            } else {
+                actionResolving = false;
+                updateUI();
+                processTurn();
+            }
+        }
+
+        async function processTurn() {
+            if (state === 'SHOWDOWN') return;
+
+            if (isRoundOver()) {
+                nextPhase();
+                return;
+            }
+
+            const p = players[currentPlayerIndex];
+
+            if (p.isHuman) {
+                document.getElementById('human-status').innerText = "Your turn to act.";
+                return;
+            }
+
+            actionResolving = true;
+            updateUI();
+            
+            let delay = 800;
+            if (p.profile.thinking) {
+                delay = 1500 + Math.random() * 2000;
+                setActionText(p.id, "Thinking...");
+                
+                const thoughts = [
+                    "Calculating pot odds...", "Evaluating board texture...", 
+                    "Reading human patterns...", "Running monte carlo...",
+                    "Analyzing bet sizing...", "Computing GTO strategy..."
+                ];
+                logEvent(`${p.name} is ${thoughts[Math.floor(Math.random()*thoughts.length)]}`, 'think');
+                
+                // Idle chatter from sidelined players (15% chance while thinkers are thinking)
+                if (Math.random() < 0.15) {
+                    let idlePlayers = players.filter(opp => !opp.isHuman && opp.id !== p.id);
+                    if (idlePlayers.length > 0) {
+                        let chatter = idlePlayers[Math.floor(Math.random() * idlePlayers.length)];
+                        triggerEmotionChat(chatter);
+                    }
+                }
+
+                await new Promise(r => setTimeout(r, delay / 2));
+                setActionText(p.id, "Deciding...");
+                await new Promise(r => setTimeout(r, delay / 2));
+            } else {
+                setActionText(p.id, "Acting...");
+                await new Promise(r => setTimeout(r, delay));
+            }
+
+            executeAILogic(p);
+        }
+
+        function executeAILogic(p) {
+            const amountToCall = currentBet - p.currentBet;
+            const strength = evaluateHandHeuristic(p.cards, communityCards);
+            const noise = (1 - p.profile.skill) * (Math.random() - 0.5); 
+            let perceivedStrength = Math.min(1, Math.max(0, strength + noise));
+            const potOdds = amountToCall / (pot + amountToCall);
+
+            let action = 'fold';
+            let raiseAmt = 0;
+
+            if (amountToCall === 0) {
+                if (perceivedStrength > 0.6 && Math.random() < p.profile.skill) {
+                    action = 'raise';
+                    raiseAmt = currentBet + minimumRaise + Math.floor(pot * 0.5);
+                } else {
+                    action = 'check';
+                }
+            } else {
+                if (p.profile.style === 'chaotic') {
+                    const r = Math.random();
+                    if (r < 0.2) action = 'raise';
+                    else if (r < 0.6) action = 'call';
+                    else action = 'fold';
+                } else if (p.profile.style === 'passive') {
+                    if (perceivedStrength > 0.2) action = 'call';
+                    else action = 'fold';
+                } else {
+                    let callThreshold = potOdds; 
+                    let raiseThreshold = 0.7;
+
+                    if (p.profile.style === 'weak-tight') { callThreshold += 0.2; raiseThreshold = 0.85; }
+                    if (p.profile.style === 'aggressive') { callThreshold -= 0.1; raiseThreshold = 0.5; }
+                    if (p.profile.style === 'shark') { 
+                        if (perceivedStrength < 0.2 && Math.random() < 0.15) perceivedStrength = 0.8; 
+                    }
+
+                    if (perceivedStrength >= raiseThreshold) {
+                        action = 'raise';
+                        if(p.profile.style === 'shark') raiseAmt = currentBet + amountToCall + pot;
+                        else raiseAmt = currentBet + minimumRaise * 2;
+                    } else if (perceivedStrength >= callThreshold) {
+                        action = 'call';
+                    } else {
+                        action = 'fold';
+                    }
+                }
+            }
+
+            if (action === 'raise') {
+                if (p.chips <= amountToCall) action = 'call'; 
+                else {
+                    raiseAmt = Math.min(p.chips + p.currentBet, Math.max(currentBet + minimumRaise, raiseAmt));
+                }
+            }
+
+            // AI Targeted Chat Initiation (20% chance on turn)
+            if (Math.random() < 0.20) {
+                setTimeout(() => triggerAIChat(p, action), 200);
+            }
+
+            executeAction(p, action, raiseAmt);
+        }
+
+        function executeAction(p, action, raiseAmt = 0) {
+            const amountToCall = currentBet - p.currentBet;
+            setActionText(p.id, "");
+            p.actedThisRound = true;
+
+            if (action === 'fold') {
+                p.lastAction = 'Fold';
+                if (amountToCall === 0) {
+                     logEvent(`${p.name} checks`, 'fold');
+                     p.lastAction = 'Check';
+                     if(Math.random() < 0.2) p.emotion = 'bored';
+                } else {
+                    p.folded = true;
+                    logEvent(`${p.name} folds`, 'fold');
+                    if (p.investedThisHand > bigBlind * 2) p.emotion = 'tilted';
+                    else if(Math.random() < 0.3) p.emotion = 'bored';
+                }
+            } else if (action === 'call' || action === 'check') {
+                if (amountToCall > 0) {
+                    const actualCall = Math.min(amountToCall, p.chips);
+                    processBet(p.id, actualCall);
+                    p.lastAction = `Call $${actualCall}`;
+                    logEvent(`${p.name} calls $${actualCall}`, 'bet');
+                    if(amountToCall > pot * 0.4) p.emotion = 'nervous';
+                } else {
+                    p.lastAction = 'Check';
+                    logEvent(`${p.name} checks`, 'fold');
+                }
+            } else if (action === 'raise') {
+                const addAmt = raiseAmt - p.currentBet;
+                p.lastAction = `Raise to $${raiseAmt}`;
+                
+                if(Math.random() < 0.5) p.emotion = 'cocky';
+
+                const actualRaiseIncrement = raiseAmt - currentBet;
+                if (actualRaiseIncrement > minimumRaise) {
+                    minimumRaise = actualRaiseIncrement;
+                }
+
+                processBet(p.id, addAmt);
+                currentBet = raiseAmt;
+                
+                players.forEach(other => {
+                    if (other.id !== p.id && !other.folded && !other.allIn) {
+                        other.actedThisRound = false;
+                    }
+                });
+                
+                logEvent(`${p.name} raises to $${raiseAmt}`, 'bet');
+            }
+
+            actionResolving = false;
+            currentPlayerIndex = getNextActivePlayer(currentPlayerIndex);
+            
+            if (countActivePlayers() === 1) handleShowdown();
+            else { updateUI(); processTurn(); }
+        }
+
+        btnFold.addEventListener('click', () => {
+            if(currentPlayerIndex !== 0) return;
+            executeAction(players[0], 'fold');
+        });
+
+        btnCall.addEventListener('click', () => {
+            if(currentPlayerIndex !== 0) return;
+            executeAction(players[0], 'call');
+        });
+
+        btnRaise.addEventListener('click', () => {
+            if(currentPlayerIndex !== 0) return;
+            let rAmt = parseInt(raiseSlider.value);
+            if (btnRaise.innerText === "All In") rAmt = players[0].chips + players[0].currentBet;
+            executeAction(players[0], 'raise', rAmt);
+        });
+
+        raiseSlider.addEventListener('input', (e) => {
+            raiseValue.innerText = e.target.value;
+        });
+
+        function evaluateHandHeuristic(holeCards, commCards) {
+            if (!holeCards || holeCards.length !== 2) return 0;
+            const allCards = [...holeCards, ...commCards];
+            if (commCards.length === 0) {
+                const v1 = holeCards[0].value;
+                const v2 = holeCards[1].value;
+                let score = Math.max(v1, v2) / 14.0 * 0.4;
+                if (v1 === v2) score += 0.4;
+                if (holeCards[0].suit === holeCards[1].suit) score += 0.1;
+                if (Math.abs(v1 - v2) === 1) score += 0.1;
+                return score;
+            }
+
+            let ranks = {};
+            let suits = {};
+            allCards.forEach(c => {
+                ranks[c.value] = (ranks[c.value] || 0) + 1;
+                suits[c.suit] = (suits[c.suit] || 0) + 1;
+            });
+
+            let hasFlush = Object.values(suits).some(v => v >= 5);
+            let counts = Object.values(ranks).sort((a,b) => b-a);
+            
+            let score = 0;
+            if (hasFlush) score = 0.9;
+            else if (counts[0] === 4) score = 0.95; 
+            else if (counts[0] === 3 && counts[1] >= 2) score = 0.85; 
+            else if (counts[0] === 3) score = 0.7; 
+            else if (counts[0] === 2 && counts[1] === 2) score = 0.5; 
+            else if (counts[0] === 2) {
+                const pairRank = Object.keys(ranks).find(k => ranks[k] === 2);
+                if (holeCards[0].value == pairRank || holeCards[1].value == pairRank) score = 0.4 + (pairRank / 140); 
+                else score = 0.2; 
+            } else {
+                score = Math.max(holeCards[0].value, holeCards[1].value) / 30.0;
+            }
+            return score;
+        }
+
+        function evaluateHandAbsolute(cards) {
+            let v = cards.map(c => c.value).sort((a,b)=>b-a);
+            let suits = { hearts:[], diamonds:[], clubs:[], spades:[] };
+            cards.forEach(c => suits[c.suit].push(c.value));
+            
+            let flushSuit = Object.keys(suits).find(k => suits[k].length >= 5);
+            let flushCards = flushSuit ? suits[flushSuit].sort((a,b)=>b-a) : null;
+
+            function getStraightHigh(vals) {
+                let unique = [...new Set(vals)].sort((a,b)=>b-a);
+                if (unique.includes(14)) unique.push(1);
+                let streak = 1;
+                for(let i=0; i<unique.length-1; i++) {
+                    if (unique[i] - unique[i+1] === 1) {
+                        streak++;
+                        if (streak === 5) return unique[i-3];
+                    } else { streak = 1; }
+                }
+                return 0;
+            }
+
+            let straightHigh = getStraightHigh(v);
+            let straightFlushHigh = flushCards ? getStraightHigh(flushCards) : 0;
+
+            let counts = {};
+            v.forEach(val => counts[val] = (counts[val]||0)+1);
+            
+            let quads=[], trips=[], pairs=[], singles=[];
+            Object.keys(counts).forEach(val => {
+                let num = parseInt(val);
+                if (counts[val]===4) quads.push(num);
+                else if (counts[val]===3) trips.push(num);
+                else if (counts[val]===2) pairs.push(num);
+                else singles.push(num);
+            });
+            
+            quads.sort((a,b)=>b-a); trips.sort((a,b)=>b-a); pairs.sort((a,b)=>b-a); singles.sort((a,b)=>b-a);
+
+            let base = 10000000000;
+            
+            if (straightFlushHigh) return [8*base + straightFlushHigh, straightFlushHigh===14?"Royal Flush":"Straight Flush"];
+            if (quads.length > 0) return [7*base + quads[0]*1000 + v.find(x=>x!==quads[0]), "Four of a Kind"];
+            if (trips.length > 0 && (trips.length > 1 || pairs.length > 0)) {
+                let pairVal = trips.length > 1 ? trips[1] : pairs[0];
+                return [6*base + trips[0]*1000 + pairVal, "Full House"];
+            }
+            if (flushCards) return [5*base + flushCards[0]*10000 + flushCards[1]*100 + flushCards[2], "Flush"];
+            if (straightHigh) return [4*base + straightHigh, "Straight"];
+            if (trips.length > 0) {
+                let k1 = v.find(x=>x!==trips[0]);
+                let k2 = v.find(x=>x!==trips[0] && x!==k1);
+                return [3*base + trips[0]*10000 + k1*100 + k2, "Three of a Kind"];
+            }
+            if (pairs.length >= 2) {
+                let k1 = v.find(x=>x!==pairs[0] && x!==pairs[1]);
+                return [2*base + pairs[0]*10000 + pairs[1]*100 + k1, "Two Pair"];
+            }
+            if (pairs.length === 1) {
+                let kickers = v.filter(x=>x!==pairs[0]).slice(0,3);
+                return [1*base + pairs[0]*1000000 + kickers[0]*10000 + kickers[1]*100 + kickers[2], "One Pair"];
+            }
+            return [v[0]*1000000 + v[1]*10000 + v[2]*100 + v[3], "High Card"];
+        }
+
+        function handleShowdown() {
+            state = 'SHOWDOWN';
+            logEvent(`--- SHOWDOWN ---`, 'system');
+            
+            let active = players.filter(p => !p.folded);
+            
+            if (active.length === 1) {
+                let winner = active[0];
+                winner.chips += pot;
+                logEvent(`${winner.name} wins $${pot} (Everyone else folded)`, 'win');
+            } else {
+                let remainingInvestments = players
+                    .filter(p => p.investedThisHand > 0)
+                    .map(p => ({ id: p.id, amount: p.investedThisHand, player: p }));
+                    
+                remainingInvestments.sort((a, b) => a.amount - b.amount);
+                
+                let pots = []; 
+                let currentBase = 0;
+                
+                for (let i = 0; i < remainingInvestments.length; i++) {
+                    let ri = remainingInvestments[i];
+                    let tierAmount = ri.amount - currentBase;
+                    
+                    if (tierAmount > 0) {
+                        let potSize = 0;
+                        let eligible = [];
+                        
+                        for (let j = i; j < remainingInvestments.length; j++) {
+                            potSize += tierAmount;
+                            if (!remainingInvestments[j].player.folded) {
+                                eligible.push(remainingInvestments[j].player);
+                            }
+                        }
+                        
+                        if (potSize > 0) pots.push({ amount: potSize, eligible: eligible });
+                        currentBase = ri.amount;
+                    }
+                }
+
+                let totalPots = pots.length;
+
+                pots.forEach((potObj, index) => {
+                    if (potObj.eligible.length === 0) return; 
+                    
+                    let results = potObj.eligible.map(p => {
+                        const evalData = evaluateHandAbsolute([...p.cards, ...communityCards]);
+                        return { player: p, score: evalData[0], handName: evalData[1] };
+                    });
+
+                    results.sort((a, b) => b.score - a.score);
+                    let winningScore = results[0].score;
+                    let winners = results.filter(r => r.score === winningScore);
+                    
+                    let split = Math.floor(potObj.amount / winners.length);
+                    let oddChip = potObj.amount % winners.length; 
+                    
+                    let potLabel = totalPots > 1 ? (index === totalPots - 1 ? "Main Pot" : `Side Pot ${index + 1}`) : "the Pot";
+
+                    if (index === 0) { 
+                        results.forEach(r => logEvent(`${r.player.name} shows ${r.handName}`, 'system'));
+                    }
+
+                    winners.forEach((w, wIdx) => {
+                        let payout = split + (wIdx === 0 ? oddChip : 0);
+                        w.player.chips += payout;
+                        w.player.emotion = w.player.chips > 1500 ? 'cocky' : 'happy'; // Winners get happy/cocky
+                        if (winners.length === 1) {
+                            logEvent(`${w.player.name} wins $${payout} from ${potLabel} with ${w.handName}!`, 'win');
+                        } else {
+                            logEvent(`${w.player.name} ties, wins $${payout} from ${potLabel} with ${w.handName}!`, 'win');
+                        }
+                    });
+
+                    // Losers who went to showdown get tilted
+                    potObj.eligible.forEach(p => {
+                        if (!winners.some(w => w.player.id === p.id)) {
+                            p.emotion = 'tilted';
+                        }
+                    });
+                });
+            }
+
+            pot = 0;
+            updateUI();
+            
+            players.forEach(p => {
+                if (p.chips === 0 && !p.folded && state === 'SHOWDOWN') {
+                    logEvent(`${p.name} has been eliminated!`, 'system');
+                }
+            });
+
+            btnStart.innerText = "Next Hand";
+            btnStart.classList.remove('hidden');
+            controlsPanel.classList.add('opacity-50', 'pointer-events-none');
+            document.getElementById('human-status').innerText = "Hand Over.";
+        }
+
+        // --- ENHANCED CHAT SYSTEM ---
+        
+        // General table talk
+        const AI_CHAT_BANKS = {
+            'chaotic': { raise: ["YOLO!", "All the chips!", "Who needs math?"], fold: ["Boring.", "Whatever.", "Misclick!"], call: ["Let's gamble.", "Red today!", "Why not?"] },
+            'passive': { raise: ["I actually have it this time.", "Sorry, I have to raise.", "Don't be mad."], fold: ["Too rich for my blood.", "Good fold by me.", "Scary."], call: ["Just want to see the flop.", "I'll tag along.", "Hoping to hit."] },
+            'weak-tight': { raise: ["Aces!", "Only playing the nuts.", "Value bet."], fold: ["I knew I was behind.", "Standard fold.", "Scary board."], call: ["I'll call one street.", "Reluctant call.", "Hmm... ok."] },
+            'abc': { raise: ["Value raise.", "Standard play.", "Protecting my hand."], fold: ["Math says fold.", "Out of odds.", "Bad spot."], call: ["Getting the right price.", "Pot odds call.", "Standard."] },
+            'aggressive': { raise: ["Tax time.", "Let's make this expensive.", "Who wants to play for stacks?"], fold: ["I'll get you next hand.", "You win this one.", "I'll let you have it."], call: ["Don't try to bluff me.", "I'm not folding.", "I don't believe you."] },
+            'tight-aggressive': { raise: ["Isolating.", "Value.", "Squeezing."], fold: ["Discipline.", "Folding the bottom of my range.", "Easy fold."], call: ["Floating.", "Keeping you honest.", "Good price."] },
+            'balanced': { raise: ["Merging my range.", "GTO sizing.", "Value/Bluff balanced."], fold: ["Zero EV call.", "Folding to exploit.", "Standard."], call: ["Mixing in a call.", "Defending.", "Capped range call."] },
+            'shark': { raise: ["You're over-folding your blinds.", "Max pain sizing.", "Exploitative raise."], fold: ["Nice hand.", "I don't pay off.", "You're face up."], call: ["I know what you have.", "Calling to take it away later.", "Your range is too wide."] }
+        };
+
+        // When AI decides to target another active player
+        const AI_TARGETED = {
+            'chaotic': ["@{target}, I bet you have nothing!", "@{target}, race you to the bottom!"],
+            'passive': ["@{target}, please check to me.", "@{target}, your stack is scary."],
+            'weak-tight': ["@{target}, you always have the nuts.", "@{target}, I'm folding if you bet."],
+            'abc': ["@{target}, what are your pot odds?", "@{target}, standard play so far."],
+            'aggressive': ["@{target}, I'm coming for those chips.", "@{target}, you better fold!"],
+            'tight-aggressive': ["@{target}, I have position on you.", "@{target}, I wouldn't call if I were you."],
+            'balanced': ["@{target}, my range crushes yours here.", "@{target}, perfectly balanced as all things should be."],
+            'shark': ["@{target}, you're playing too many hands.", "@{target}, I can read you like a book."]
+        };
+
+        // When AI is specifically @ mentioned and speaks
+        const AI_RESPONSES = {
+            'chaotic': ["Why are you talking to me, {sender}? Let's just go all in!", "I'm not listening, {sender} 🙈", "{sender}, you're killing my vibe."],
+            'passive': ["Please don't bully me, {sender}.", "I'm just playing my cards, {sender}.", "Are you trying to trick me, {sender}?"],
+            'weak-tight': ["I'm folding anyway, {sender}, don't worry.", "{sender}, your aggression is noted.", "I only play premium hands, {sender}."],
+            'abc': ["I'm focused on the math, {sender}.", "Chatting doesn't change the odds, {sender}.", "Good luck to you too, {sender}."],
+            'aggressive': ["Talk is cheap, {sender}. Let's see your chips.", "I'm raising you next time, {sender}.", "Are you scared, {sender}?"],
+            'tight-aggressive': ["I play position and cards, {sender}, not chat.", "Careful, {sender}, I trap.", "Your range is weak, {sender}."],
+            'balanced': ["My responses are randomly mixed, {sender}.", "I cannot be tilted, {sender}.", "GTO strategy ignores table talk, {sender}."],
+            'shark': ["I've already figured out your tell, {sender}.", "Keep chatting, {sender}, you're giving away information.", "You're drawing dead, {sender}."]
+        };
+
+        // When AI is specifically @ mentioned but decides to use body language instead
+        const AI_EMOTES = {
+            'chaotic': ["*starts stacking chips randomly*", "*looks at the ceiling and whistles*", "*laughs nervously*"],
+            'passive': ["*avoids eye contact*", "*sinks lower in their chair*", "*looks nervously at their cards*"],
+            'weak-tight': ["*protects their cards defensively*", "*looks ready to fold*", "*swallows hard*"],
+            'abc': ["*maintains a blank poker face*", "*re-checks their hole cards*", "*stares straight ahead*"],
+            'aggressive': ["*stares you down intensely*", "*aggressively riffles chips*", "*smirks*"],
+            'tight-aggressive': ["*gives a cold, calculated look*", "*ignores you completely*", "*studies your betting patterns*"],
+            'balanced': ["*shows zero emotion*", "*blinks rhythmically*", "*remains perfectly still*"],
+            'shark': ["*smiles knowingly*", "*sees right through you*", "*gives a condescending smirk*"]
+        };
+
+        const EMOTION_CHAT_BANKS = {
+            'neutral': ["Just waiting for a hand.", "Standard play.", "I'm calculating.", "Still here."],
+            'happy': ["I love this game!", "Running so hot today.", "Everything is going my way!", "Poker is easy."],
+            'tilted': ["This RNG is rigged.", "Unbelievable.", "I'm running so bad.", "*sigh*"],
+            'bored': ["Wake me up when I get a playable hand.", "Zzzzz...", "Is it my turn yet?", "I've folded the last 10 hands."],
+            'nervous': ["This board is terrifying.", "I don't know what I'm doing.", "Sweating oil right now.", "Please don't raise."],
+            'cocky': ["I'm the best bot here.", "You guys are easy money.", "Read you like a book.", "Ship the chips!"],
+            'eliminated': ["Booooo.", "I'll be back.", "Ghost noises... woooo...", "Spectating is boring.", "Don't mind me, just haunting the table."]
+        };
+
+        function triggerEmotionChat(p) {
+            let currentEmotion = p.chips === 0 ? 'eliminated' : p.emotion;
+            let bank = EMOTION_CHAT_BANKS[currentEmotion];
+            let msg = bank[Math.floor(Math.random() * bank.length)];
+            
+            // Randomly direct it at someone occasionally
+            if(Math.random() < 0.3) {
+                let others = players.filter(opp => opp.id !== p.id);
+                if (others.length > 0) {
+                    let target = others[Math.floor(Math.random() * others.length)];
+                    msg = `@${target.name} ` + msg;
+                }
+            }
+            processChatMessage(p, msg);
+        }
+
+        function addChatMessage(sender, msg, isHuman=false) {
+            const div = document.createElement('div');
+            const color = isHuman ? 'text-blue-300' : 'text-slate-300';
+            const nameColor = isHuman ? 'text-white' : 'text-yellow-400';
+            
+            // Render physical emotes differently
+            let formattedMsg = msg;
+            if (msg.startsWith('*') && msg.endsWith('*')) {
+                formattedMsg = `<span class="italic text-slate-500">${msg}</span>`;
+            }
+            
+            // Allow clicking names to auto-populate @Name
+            div.innerHTML = `<span class="${nameColor} font-bold cursor-pointer hover:underline" onclick="document.getElementById('chat-input').value = '@${sender} '; document.getElementById('chat-input').focus();">${sender}</span>: <span class="${color}">${formattedMsg}</span>`;
+            chatLogEl.appendChild(div);
+            chatLogEl.scrollTop = chatLogEl.scrollHeight;
+        }
+
+        // Master Chat Router
+        function processChatMessage(sender, text, isReply = false) {
+            addChatMessage(sender.name, text, sender.isHuman);
+            
+            // Prevent infinite conversation loops
+            if (isReply) return; 
+
+            // RELIABLE Mention Check: Scan text for any AI player's name (active or folded/eliminated)
+            let targetPlayer = null;
+            const lowerText = text.toLowerCase();
+            
+            for (let p of players) {
+                if (!p.isHuman && p.id !== sender.id) {
+                    if (lowerText.includes('@' + p.name.toLowerCase())) {
+                        targetPlayer = p;
+                        break;
+                    }
+                }
+            }
+            
+            if (targetPlayer) {
+                // Simulate delayed response
+                setTimeout(() => {
+                    let reply = "";
+                    // 60% chance to speak, 40% chance to do a physical table action
+                    if (Math.random() < 0.6) {
+                        // Use emotional responses if they are eliminated/folded, else standard style responses
+                        if (targetPlayer.folded || targetPlayer.chips === 0) {
+                            let currentEmotion = targetPlayer.chips === 0 ? 'eliminated' : targetPlayer.emotion;
+                            let bank = EMOTION_CHAT_BANKS[currentEmotion];
+                            reply = bank[Math.floor(Math.random() * bank.length)];
+                        } else {
+                            const responses = AI_RESPONSES[targetPlayer.profile.style] || AI_RESPONSES['abc'];
+                            reply = responses[Math.floor(Math.random() * responses.length)];
+                            reply = reply.replace('{sender}', sender.name);
+                        }
+                        
+                        // Small chance to @ reply back naturally
+                        if(Math.random() < 0.4 && sender.id !== 0) reply = `@${sender.name} ` + reply;
+                    } else {
+                        const emotes = AI_EMOTES[targetPlayer.profile.style] || AI_EMOTES['abc'];
+                        reply = emotes[Math.floor(Math.random() * emotes.length)];
+                    }
+                    
+                    processChatMessage(targetPlayer, reply, true); // Set isReply to true to prevent loops
+                }, 1500 + Math.random() * 2500);
+            }
+        }
+
+        btnChatSend.addEventListener('click', () => {
+            const val = chatInput.value.trim();
+            if (val !== '') {
+                processChatMessage(players[0], val);
+                chatInput.value = '';
+            }
+        });
+
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') btnChatSend.click();
+        });
+
+        function triggerAIChat(p, action) {
+            let msg = "";
+            let bank = AI_CHAT_BANKS[p.profile.style]?.[action === 'check' ? 'call' : action] || AI_CHAT_BANKS['abc']['call'];
+
+            if (Math.random() < 0.4) {
+                // Targeted initiation
+                let activeOpponents = players.filter(opp => !opp.folded && opp.id !== p.id);
+                if (activeOpponents.length > 0) {
+                    let target = activeOpponents[Math.floor(Math.random() * activeOpponents.length)];
+                    let directedBanks = AI_TARGETED[p.profile.style] || AI_TARGETED['abc'];
+                    msg = directedBanks[Math.floor(Math.random() * directedBanks.length)].replace('{target}', target.name);
+                } else {
+                    msg = bank[Math.floor(Math.random() * bank.length)];
+                }
+            } else {
+                // General table talk
+                msg = bank[Math.floor(Math.random() * bank.length)];
+            }
+            
+            processChatMessage(p, msg);
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
